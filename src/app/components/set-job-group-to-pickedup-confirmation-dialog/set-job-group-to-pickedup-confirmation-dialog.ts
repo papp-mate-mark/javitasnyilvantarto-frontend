@@ -1,5 +1,4 @@
 import { Component, DestroyRef, inject, input, model, signal } from '@angular/core';
-import { SubmitDialog } from '../submit-dialog/submit-dialog';
 import DoneJobRowData from '../../model/done-job-row-data';
 import { DataTable } from '../data-table/data-table';
 import Column from '../../model/column';
@@ -17,7 +16,6 @@ import { Dialog } from '../dialog/dialog';
 import { Button } from 'primeng/button';
 import { Severity } from '../../model/enums/severity';
 import { JobService } from '../../service/job.service';
-import { updateAndMarkInvalidDirty } from '../../helper/form-validation.helper';
 
 @Component({
   selector: 'app-set-job-group-to-pickedup-confirmation-dialog',
@@ -52,13 +50,19 @@ export class SetJobGroupToPickedupConfirmationDialog {
 
   protected readonly parentGroup = new FormGroup({
     pickedUpDateControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.jobStore.validationMessages, 'date'),
+      validationErrorValidator(this.jobStore, 'date'),
     ]),
   });
 
   submitOne(){
+    if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
+
+      return;
+    }
+
     this.isSaving.set(true);
-    updateAndMarkInvalidDirty(this.parentGroup);
 
     this.jobService
       .pickUpJob(
@@ -77,7 +81,6 @@ export class SetJobGroupToPickedupConfirmationDialog {
         switchMap(() => this.jobGroupService.getActiveJobs()),
         finalize(() => {
           this.isSaving.set(false);
-          updateAndMarkInvalidDirty(this.parentGroup, true);
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -88,8 +91,14 @@ export class SetJobGroupToPickedupConfirmationDialog {
   }
 
   submitAll() {
+    if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
+
+      return;
+    }
+
     this.isSaving.set(true);
-    updateAndMarkInvalidDirty(this.parentGroup);
 
     this.jobGroupService
       .pickUpJobGroup(
@@ -107,7 +116,6 @@ export class SetJobGroupToPickedupConfirmationDialog {
         }),
         switchMap(() => this.jobGroupService.getActiveJobs()),
         finalize(() => {
-          updateAndMarkInvalidDirty(this.parentGroup, true);
           this.isSaving.set(false);
         }),
         takeUntilDestroyed(this.destroyRef),
@@ -117,9 +125,12 @@ export class SetJobGroupToPickedupConfirmationDialog {
         this.jobGroupStore.setActiveJobsLoading(false);
       });
   }
+
   clearData(){
+    this.jobStore.clearValidationErrors();
     this.parentGroup.reset();
   }
+
   protected readonly closeSeverity = Severity.SECONDARY;
   protected readonly saveOneSeverity = Severity.PRIMARY;
   protected readonly saveAllSeverity = Severity.WARN;

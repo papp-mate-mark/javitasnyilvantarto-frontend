@@ -14,7 +14,7 @@ import { DatePicker } from '../date-picker/date-picker';
 import JobPickedUp from '../../model/job-picked-up';
 import { FormControl, FormGroup } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { tap, switchMap, finalize } from 'rxjs';
+import { tap, switchMap } from 'rxjs';
 import { validationErrorValidator } from '../../service/form-validation';
 import { JobGroupService } from '../../service/job-group.service';
 import { JobService } from '../../service/job.service';
@@ -56,16 +56,16 @@ export class SetToPickedUpDialog {
   constructor() {
     this.parentGroup = new FormGroup({
       pickedUpDateControl: new FormControl<string | undefined>(undefined, [
-        validationErrorValidator(this.jobStore.validationMessages, 'date'),
+        validationErrorValidator(this.jobStore, 'date'),
       ]),
     });
   }
 
   submit() {
-    this.jobStore.clearValidationErrors();
-    this.parentGroup.controls['pickedUpDateControl'].updateValueAndValidity();
-
     if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
+
       return;
     }
 
@@ -87,12 +87,16 @@ export class SetToPickedUpDialog {
           this.jobGroupStore.setActiveJobsLoading(true);
         }),
         switchMap(() => this.jobGroupService.getActiveJobs()),
-        finalize(() => this.parentGroup.controls['pickedUpDateControl'].updateValueAndValidity()),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((value) => {
         this.jobGroupStore.setActiveJobs(value);
         this.jobGroupStore.setActiveJobsLoading(false);
       });
+  }
+
+  onDialogHidden() {
+    this.jobStore.clearValidationErrors();
+    this.parentGroup.reset();
   }
 }

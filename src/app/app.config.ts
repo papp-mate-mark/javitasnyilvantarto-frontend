@@ -21,9 +21,16 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { userPreferencesReducer } from './state/user-preferences.reducer';
 import { metaReducers } from './state/persistence';
 import { SessionSyncService } from './service/session-sync.service';
+import { VALIDATION_MESSAGE_TRANSLATOR } from './service/form-validation';
+import ValidationErrorTranslator from './helper/validation-error-translator';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    {
+      provide: VALIDATION_MESSAGE_TRANSLATOR,
+      useValue: (messageKey: string) =>
+        ValidationErrorTranslator.translateValidationErrorCode(messageKey),
+    },
     MessageService,
     DatePipe,
     ConfirmationService,

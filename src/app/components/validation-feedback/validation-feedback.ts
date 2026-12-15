@@ -1,6 +1,6 @@
-import { Component, computed, effect, input, InputSignal, signal } from '@angular/core';
-import { FormGroup } from '@angular/forms';
-import ValidationErrorTranslator from '../../helper/validation-error-translator';
+import { Component, effect, inject, input, InputSignal, signal } from '@angular/core';
+import { AbstractControl, FormGroup } from '@angular/forms';
+import { VALIDATION_MESSAGE_TRANSLATOR } from '../../service/form-validation';
 
 @Component({
   selector: 'app-validation-feedback',
@@ -18,49 +18,58 @@ export class ValidationFeedback {
    */
   readonly controlName: InputSignal<string> = input.required();
 
-  // Trigger updates by reading the control's status and errors
-  private readonly getControl = computed(() => this.parentGroup().get(this.controlName())!);
-
-  protected readonly isFormInvalid = computed(
-    () => this.getControl().invalid && (this.getControl().dirty || this.getControl().touched),
-  );
-
   protected readonly errorMessages = signal<string[] | undefined>(undefined);
+  private readonly translateMessage = inject(VALIDATION_MESSAGE_TRANSLATOR);
 
   constructor() {
-    // Watch for control status changes and update the trigger signal
-    effect(() => {
+    effect((onCleanup) => {
       const control = this.parentGroup().get(this.controlName());
 
-      if (control) {
-        // Subscribe to status changes to trigger recomputation
-        control.statusChanges.subscribe(() => {
-          const control = this.parentGroup().get(this.controlName());
-          const errors = control?.errors;
+      if (!control) {
+        this.errorMessages.set(undefined);
 
-          if (!errors || !control?.dirty) {
-            this.errorMessages.set(undefined);
-
-            return;
-          }
-
-          if (errors['required']) {
-            this.errorMessages.set([
-              $localize`:@@validationFeedback.requiredField:This field is required.`,
-            ]);
-
-            return;
-          }
-
-          if (errors['validationMessages']) {
-            this.errorMessages.set(
-              (errors['validationMessages'] as string[]).map((key) =>
-                ValidationErrorTranslator.translateValidationErrorCode(key),
-              ),
-            );
-          }
-        });
+        return;
       }
+
+      const refresh = () => this.updateErrorMessages(control);
+      const subscription = control.events.subscribe(refresh);
+
+      refresh();
+      onCleanup(() => subscription.unsubscribe());
     });
+  }
+
+  protected updateErrorMessages(control: AbstractControl): void {
+    if (!control.invalid || !control.dirty) {
+      this.errorMessages.set(undefined);
+
+      return;
+    }
+
+    const errors = control.errors;
+
+    if (!errors) {
+      this.errorMessages.set(undefined);
+
+      return;
+    }
+
+    if (errors['required']) {
+      this.errorMessages.set([
+        $localize`:@@validationFeedback.requiredField:This field is required.`,
+      ]);
+
+      return;
+    }
+
+    if (errors['validationMessages']) {
+      this.errorMessages.set(
+        (errors['validationMessages'] as string[]).map((key) => this.translateMessage(key)),
+      );
+
+      return;
+    }
+
+    this.errorMessages.set(undefined);
   }
 }

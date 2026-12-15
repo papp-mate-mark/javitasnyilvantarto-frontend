@@ -11,7 +11,7 @@ import User from '../model/user';
 import UserFilterParams from '../model/user-filter-params';
 import UserRegisterRequest from '../model/user-register-request';
 import { ApiService } from './api.service';
-import { validateOnServerError } from './form-validation';
+import { validateOnServerError } from './server-validation-error';
 import { UserStore } from '../store/user.store';
 import { selectCurrentUser } from '../state/current-user.selector';
 

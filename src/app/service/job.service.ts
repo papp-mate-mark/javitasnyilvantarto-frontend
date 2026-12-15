@@ -3,7 +3,7 @@ import { ApiService } from './api.service';
 import ErrorMessage from '../model/error-message';
 import { JobComplete } from '../model/job-complete';
 import { finalize, Observable } from 'rxjs';
-import { validateOnServerError } from './form-validation';
+import { validateOnServerError } from './server-validation-error';
 import JobPickedUp from '../model/job-picked-up';
 import JobSearchParams from '../model/job-search-params';
 import Pageable, { toPageableParams } from '../model/pageable';

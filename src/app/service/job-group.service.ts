@@ -5,7 +5,7 @@ import { ActiveJobsRequestDTO } from '../model/active-jobs';
 import { JobGroupStore } from '../store/job-group.store';
 import { finalize } from 'rxjs';
 import JobPickedUp from '../model/job-picked-up';
-import { validateOnServerError } from './form-validation';
+import { validateOnServerError } from './server-validation-error';
 import { JobStore } from '../store/job.store';
 
 @Injectable({
