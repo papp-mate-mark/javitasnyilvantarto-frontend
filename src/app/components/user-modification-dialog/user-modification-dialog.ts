@@ -9,8 +9,6 @@ import { Multiselect } from '../multiselect/multiselect';
 import { userAuthorityDropdownValue, UserAuthorites } from '../../model/user-autorities';
 import { UserService } from '../../service/user.service';
 import UserRegisterRequest from '../../model/user-register-request';
-import { updateAndMarkInvalidDirty } from '../../helper/form-validation.helper';
-import { finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
@@ -42,10 +40,10 @@ export class UserModificationDialog {
   protected readonly parentGroup = new FormGroup({
     usernameControl: new FormControl<string | undefined>(undefined, [
       Validators.required,
-      validationErrorValidator(this.userStore.validationMessages, 'username'),
+      validationErrorValidator(this.userStore, 'username'),
     ]),
     nameControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.userStore.validationMessages, 'name'),
+      validationErrorValidator(this.userStore, 'name'),
     ]),
     authoritiesControl: new FormControl<UserAuthorites[] | undefined>(undefined),
   });
@@ -74,45 +72,42 @@ export class UserModificationDialog {
   }
 
   onDialogHidden() {
+    this.userStore.clearValidationErrors();
     this.parentGroup.reset();
   }
 
   submit() {
-    this.userStore.clearValidationErrors();
-    updateAndMarkInvalidDirty(this.parentGroup);
+    if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
 
-    if (this.parentGroup.valid) {
-      const user = this.userToModify();
-      const request: UserRegisterRequest = new UserRegisterRequest(
-        this.parentGroup.controls.usernameControl.value!,
-        this.parentGroup.controls.nameControl.value!,
-        this.parentGroup.controls.authoritiesControl.value ?? [],
-      );
+      return;
+    }
 
-      if (user) {
-        this.userService
-          .updateUser(user.id, request)
-          .pipe(
-            takeUntilDestroyed(this.destroyRef),
-            finalize(() => updateAndMarkInvalidDirty(this.parentGroup, true)),
-          )
-          .subscribe(() => {
-            this.dialogVisible.set(false);
-            this.userSaved.emit();
-          });
-      } else {
-        this.userService
-          .registerUser(request)
-          .pipe(
-            takeUntilDestroyed(this.destroyRef),
-            finalize(() => updateAndMarkInvalidDirty(this.parentGroup, true)),
-          )
-          .subscribe((value) => {
-            this.dialogVisible.set(false);
-            this.passwordGenerated.emit(value.newPassword);
-            this.userSaved.emit();
-          });
-      }
+    const user = this.userToModify();
+    const request: UserRegisterRequest = new UserRegisterRequest(
+      this.parentGroup.controls.usernameControl.value!,
+      this.parentGroup.controls.nameControl.value!,
+      this.parentGroup.controls.authoritiesControl.value ?? [],
+    );
+
+    if (user) {
+      this.userService
+        .updateUser(user.id, request)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => {
+          this.dialogVisible.set(false);
+          this.userSaved.emit();
+        });
+    } else {
+      this.userService
+        .registerUser(request)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((value) => {
+          this.dialogVisible.set(false);
+          this.passwordGenerated.emit(value.newPassword);
+          this.userSaved.emit();
+        });
     }
   }
 }

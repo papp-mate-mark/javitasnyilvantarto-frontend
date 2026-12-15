@@ -1,8 +1,6 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, inject, model, output } from '@angular/core';
 import { FormControl, FormGroup, Validators, ValidatorFn } from '@angular/forms';
-import { finalize } from 'rxjs';
-import { updateAndMarkInvalidDirty } from '../../helper/form-validation.helper';
 import { AppMessageService } from '../../service/app-message.service';
 import { validationErrorValidator } from '../../service/form-validation';
 import { UserService } from '../../service/user.service';
@@ -34,7 +32,7 @@ export class NewPasswordDialog {
   protected readonly parentGroup = new FormGroup({
     newPasswordControl: new FormControl<string | undefined>(undefined, [
       Validators.required,
-      validationErrorValidator(this.userStore.validationMessages, 'newPassword'),
+      validationErrorValidator(this.userStore, 'newPassword'),
     ]),
     newPasswordAgainControl: new FormControl<string | undefined>(undefined, [
       Validators.required,
@@ -61,25 +59,24 @@ export class NewPasswordDialog {
   }
 
   protected submit() {
-    this.userStore.clearValidationErrors();
-    updateAndMarkInvalidDirty(this.parentGroup);
+    if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
 
-    if (this.parentGroup.valid) {
-      this.userService
-        .resetOwnPassword(this.parentGroup.controls.newPasswordControl.value!)
-        .pipe(
-          takeUntilDestroyed(this.destroyRef),
-          finalize(() => updateAndMarkInvalidDirty(this.parentGroup, true)),
-        )
-        .subscribe(() => {
-          this.dialogVisible.set(false);
-          this.messageService.success(
-            $localize`:@@newPasswordDialog.successTitle:Password changed`,
-            $localize`:@@newPasswordDialog.successMessage:Your password has been changed successfully.`,
-          );
-          this.passwordChanged.emit();
-        });
+      return;
     }
+
+    this.userService
+      .resetOwnPassword(this.parentGroup.controls.newPasswordControl.value!)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.dialogVisible.set(false);
+        this.messageService.success(
+          $localize`:@@newPasswordDialog.successTitle:Password changed`,
+          $localize`:@@newPasswordDialog.successMessage:Your password has been changed successfully.`,
+        );
+        this.passwordChanged.emit();
+      });
   }
 
   private passwordMatchValidator(): ValidatorFn {

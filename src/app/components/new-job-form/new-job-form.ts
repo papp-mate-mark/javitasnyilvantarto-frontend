@@ -5,7 +5,8 @@ import {
   OnInit,
   signal,
   computed,
-  ChangeDetectorRef,
+  Injector,
+  runInInjectionContext,
 } from '@angular/core';
 import { TextInput } from '../text-input/text-input';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
@@ -31,8 +32,6 @@ import PersonUpload from '../../model/person-upload';
 import JobGorupUpload from '../../model/job-group-upload';
 import JobUpload from '../../model/jobupload';
 import { AppMessageService } from '../../service/app-message.service';
-import { updateAndMarkInvalidDirty } from '../../helper/form-validation.helper';
-import { finalize } from 'rxjs';
 import { fallbackExceptZero } from '../../helper/fallback-except-zero.helper';
 import { AppConfirmationService } from '../../service/confirmation.service';
 import { JobGroupService } from '../../service/job-group.service';
@@ -84,7 +83,7 @@ export class NewJobForm implements OnInit {
   private readonly jobGroupService = inject(JobGroupService);
   private readonly searchData = signal<PersonSearchParams>({} as PersonSearchParams);
   private readonly pageOptions = signal<Pageable>(new Pageable());
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
   private readonly confirmationService = inject(AppConfirmationService);
 
   protected readonly personSelectorDialogVisible = signal(false);
@@ -114,75 +113,77 @@ export class NewJobForm implements OnInit {
   protected readonly customerParentGroup = new FormGroup({
     nameControl: new FormControl<string | undefined>(undefined, [
       Validators.required,
-      validationErrorValidator(this.personStore.validationMessages, 'name'),
+      validationErrorValidator(this.personStore, 'name'),
     ]),
     addressControl: new FormControl<string | undefined>(undefined, [
       Validators.required,
-      validationErrorValidator(this.personStore.validationMessages, 'address'),
+      validationErrorValidator(this.personStore, 'address'),
     ]),
     phoneControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.personStore.validationMessages, 'phone'),
+      validationErrorValidator(this.personStore, 'phone'),
     ]),
     uploadDateControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.personStore.validationMessages, 'bringin'),
+      validationErrorValidator(this.personStore, 'bringin'),
     ]),
     deadLineControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.personStore.validationMessages, 'deadline'),
+      validationErrorValidator(this.personStore, 'deadline'),
     ]),
     jobs: new FormArray<FormGroup>([]),
   });
 
   protected readonly jobsParentGroup = signal<NewJobFormData[]>([]);
   createNewJobGroup() {
-    const parentGroup = new FormGroup({
-      objectControl: new FormControl<string | undefined>(undefined, [
-        Validators.required,
-        validationErrorValidator(this.personStore.validationMessages, 'objectname'),
-      ]),
-      descriptionControl: new FormControl<string | undefined>(undefined, [
-        Validators.required,
-        validationErrorValidator(this.personStore.validationMessages, 'description'),
-      ]),
-      materialControl: new FormControl<string | undefined>(undefined, [
-        Validators.required,
-        validationErrorValidator(this.personStore.validationMessages, 'material'),
-      ]),
-      weightControl: new FormControl<number | undefined>(undefined, [
-        Validators.required,
-        validationErrorValidator(this.personStore.validationMessages, 'weight'),
-      ]),
-      priceMinControl: new FormControl<number | undefined>(undefined, [
-        Validators.required,
-        validationErrorValidator(this.personStore.validationMessages, 'pricemin'),
-      ]),
-      priceMaxControl: new FormControl<number | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'pricemax'),
-      ]),
-      uploadNoteControl: new FormControl<string | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'uploadnote'),
-      ]),
-      finishNoteControl: new FormControl<string | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'finishnote'),
-      ]),
-      pickupDateControl: new FormControl<string | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'pickedUpTime'),
-      ]),
-      doneDateControl: new FormControl<string | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'finishTime'),
-      ]),
-      finalPriceControl: new FormControl<number | undefined>(undefined, [
-        validationErrorValidator(this.personStore.validationMessages, 'finalPrice'),
-      ]),
-      beforeImagesControl: new FormControl<ImageWithId[]>([], {
-        nonNullable: true,
-        validators: [imagesNotFinishedValidator()],
-      }),
-      afterImagesControl: new FormControl<ImageWithId[]>([], {
-        nonNullable: true,
-        validators: [imagesNotFinishedValidator()],
-      }),
+    runInInjectionContext(this.injector, () => {
+      const parentGroup = new FormGroup({
+        objectControl: new FormControl<string | undefined>(undefined, [
+          Validators.required,
+          validationErrorValidator(this.personStore, 'objectname'),
+        ]),
+        descriptionControl: new FormControl<string | undefined>(undefined, [
+          Validators.required,
+          validationErrorValidator(this.personStore, 'description'),
+        ]),
+        materialControl: new FormControl<string | undefined>(undefined, [
+          Validators.required,
+          validationErrorValidator(this.personStore, 'material'),
+        ]),
+        weightControl: new FormControl<number | undefined>(undefined, [
+          Validators.required,
+          validationErrorValidator(this.personStore, 'weight'),
+        ]),
+        priceMinControl: new FormControl<number | undefined>(undefined, [
+          Validators.required,
+          validationErrorValidator(this.personStore, 'pricemin'),
+        ]),
+        priceMaxControl: new FormControl<number | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'pricemax'),
+        ]),
+        uploadNoteControl: new FormControl<string | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'uploadnote'),
+        ]),
+        finishNoteControl: new FormControl<string | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'finishnote'),
+        ]),
+        pickupDateControl: new FormControl<string | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'pickedUpTime'),
+        ]),
+        doneDateControl: new FormControl<string | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'finishTime'),
+        ]),
+        finalPriceControl: new FormControl<number | undefined>(undefined, [
+          validationErrorValidator(this.personStore, 'finalPrice'),
+        ]),
+        beforeImagesControl: new FormControl<ImageWithId[]>([], {
+          nonNullable: true,
+          validators: [imagesNotFinishedValidator()],
+        }),
+        afterImagesControl: new FormControl<ImageWithId[]>([], {
+          nonNullable: true,
+          validators: [imagesNotFinishedValidator()],
+        }),
+      });
+      this.customerParentGroup.controls['jobs'].push(parentGroup);
     });
-    this.customerParentGroup.controls['jobs'].push(parentGroup);
   }
 
   addJob() {
@@ -190,9 +191,6 @@ export class NewJobForm implements OnInit {
   }
 
   submitForm() {
-    this.personStore.clearValidationErrors();
-    this.updateControls();
-
     const hasNotFinishedImages = this.customerParentGroup.controls.jobs.controls.some(
       (job) =>
         job.controls['beforeImagesControl'].hasError('notFinished') ||
@@ -209,81 +207,81 @@ export class NewJobForm implements OnInit {
       return;
     }
 
-    if (this.customerParentGroup.valid) {
-      const jobGroup = new JobGorupUpload(
-        serializeNullableDateToLocalOffsetString(
-          this.customerParentGroup.get('deadLineControl')?.value,
-        ),
-        this.customerParentGroup.controls['jobs'].controls.map(
-          (job) =>
-            new JobUpload(
-              job.get('objectControl')?.value || undefined,
-              job.get('descriptionControl')?.value || undefined,
-              job.get('materialControl')?.value || undefined,
-              fallbackExceptZero(job.get('priceMinControl')?.value, undefined),
-              fallbackExceptZero(job.get('priceMaxControl')?.value, undefined),
-              fallbackExceptZero(job.get('weightControl')?.value, undefined),
-              serializeNullableDateToLocalOffsetString(job.get('doneDateControl')?.value),
-              serializeNullableDateToLocalOffsetString(job.get('pickupDateControl')?.value),
-              fallbackExceptZero(job.get('finalPriceControl')?.value, undefined),
-              job.get('uploadNoteControl')?.value || undefined,
-              job.get('finishNoteControl')?.value || undefined,
-              job.get('beforeImagesControl')?.value.map((img: ImageWithId) => img.id!) || [],
-              job.get('afterImagesControl')?.value.map((img: ImageWithId) => img.id!) || [],
-            ),
-        ),
-        serializeNullableDateToLocalOffsetString(
-          this.customerParentGroup.get('uploadDateControl')?.value || undefined,
-        ),
-      );
-      const selectedPersonId = this.personSelected();
-      (selectedPersonId
-        ? this.personService.uploadJobGroupForPerson(selectedPersonId, jobGroup)
-        : this.personService.uploadPersonAndJobGroup(
-            new PersonUpload(
-              this.customerParentGroup.get('nameControl')?.value || undefined,
-              this.customerParentGroup.get('addressControl')?.value || undefined,
-              this.customerParentGroup.get('phoneControl')?.value || undefined,
-              jobGroup.deadline,
-              jobGroup.jobs,
-              jobGroup.bringin,
-            ),
-          )
-      )
-        .pipe(
-          takeUntilDestroyed(this.destroyRef),
-          finalize(() => {
-            updateAndMarkInvalidDirty(this.customerParentGroup, true);
-          }),
-        )
-        .subscribe((value) => {
-          this.clearForm();
-          this.confirmationService.custom({
-            message: $localize`:@@newJobForm.successMessage:Do you want to print the receipt?`,
-            header: $localize`:@@newJobForm.successTitle:Successful upload`,
-            acceptButtonProps: { label: $localize`:@@newJobForm.print:Print` },
-            rejectButtonProps: {
-              label: $localize`:@@newJobForm.close:Close`,
-              outlined: true,
-              severity: 'secondary',
-            },
-            accept: () => {
-              this.jobGroupService
-                .getReceipt(value.groupId)
-                .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe((blob) => {
-                  openBlobInNewTab(blob);
-                });
-            },
-          });
-        });
+    if (!this.customerParentGroup.valid) {
+      this.customerParentGroup.markAllAsDirty();
+      this.customerParentGroup.markAllAsTouched();
+
+      return;
     }
+
+    const jobGroup = new JobGorupUpload(
+      serializeNullableDateToLocalOffsetString(
+        this.customerParentGroup.get('deadLineControl')?.value,
+      ),
+      this.customerParentGroup.controls['jobs'].controls.map(
+        (job) =>
+          new JobUpload(
+            job.get('objectControl')?.value || undefined,
+            job.get('descriptionControl')?.value || undefined,
+            job.get('materialControl')?.value || undefined,
+            fallbackExceptZero(job.get('priceMinControl')?.value, undefined),
+            fallbackExceptZero(job.get('priceMaxControl')?.value, undefined),
+            fallbackExceptZero(job.get('weightControl')?.value, undefined),
+            serializeNullableDateToLocalOffsetString(job.get('doneDateControl')?.value),
+            serializeNullableDateToLocalOffsetString(job.get('pickupDateControl')?.value),
+            fallbackExceptZero(job.get('finalPriceControl')?.value, undefined),
+            job.get('uploadNoteControl')?.value || undefined,
+            job.get('finishNoteControl')?.value || undefined,
+            job.get('beforeImagesControl')?.value.map((img: ImageWithId) => img.id!) || [],
+            job.get('afterImagesControl')?.value.map((img: ImageWithId) => img.id!) || [],
+          ),
+      ),
+      serializeNullableDateToLocalOffsetString(
+        this.customerParentGroup.get('uploadDateControl')?.value || undefined,
+      ),
+    );
+    const selectedPersonId = this.personSelected();
+    (selectedPersonId
+      ? this.personService.uploadJobGroupForPerson(selectedPersonId, jobGroup)
+      : this.personService.uploadPersonAndJobGroup(
+          new PersonUpload(
+            this.customerParentGroup.get('nameControl')?.value || undefined,
+            this.customerParentGroup.get('addressControl')?.value || undefined,
+            this.customerParentGroup.get('phoneControl')?.value || undefined,
+            jobGroup.deadline,
+            jobGroup.jobs,
+            jobGroup.bringin,
+          ),
+        )
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        this.clearForm();
+        this.confirmationService.custom({
+          message: $localize`:@@newJobForm.successMessage:Do you want to print the receipt?`,
+          header: $localize`:@@newJobForm.successTitle:Successful upload`,
+          acceptButtonProps: { label: $localize`:@@newJobForm.print:Print` },
+          rejectButtonProps: {
+            label: $localize`:@@newJobForm.close:Close`,
+            outlined: true,
+            severity: 'secondary',
+          },
+          accept: () => {
+            this.jobGroupService
+              .getReceipt(value.groupId)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe((blob) => {
+                openBlobInNewTab(blob);
+              });
+          },
+        });
+      });
   }
 
   clearForm() {
     this.personSelected.set(undefined);
+    this.personStore.clearValidationErrors();
     this.customerParentGroup.reset();
-    updateAndMarkInvalidDirty(this.customerParentGroup, true);
   }
 
   clearSelection() {
@@ -325,12 +323,6 @@ export class NewJobForm implements OnInit {
       this.personSelectorDialogVisible.set(false);
     }),
   ];
-
-  updateControls() {
-    updateAndMarkInvalidDirty(this.customerParentGroup);
-
-    this.cdr.detectChanges(); //TODO: Check if it's even needed
-  }
 
   selectPerson(row: PersonSearch) {
     this.personSelected.set(row.id);

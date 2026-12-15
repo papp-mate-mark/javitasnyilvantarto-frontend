@@ -11,7 +11,7 @@ import JobGroupUploadResponse from '../model/job-group-upload-response';
 import JobGorupUpload from '../model/job-group-upload';
 import { PersonStore } from '../store/person.store';
 import { finalize } from 'rxjs';
-import { validateOnServerError } from './form-validation';
+import { validateOnServerError } from './server-validation-error';
 import { FullPersonData } from '../model/full-person-data';
 
 @Injectable({

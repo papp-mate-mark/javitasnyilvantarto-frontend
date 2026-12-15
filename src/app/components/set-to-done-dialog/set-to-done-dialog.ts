@@ -1,5 +1,4 @@
 import {
-  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -19,7 +18,7 @@ import { JobService } from '../../service/job.service';
 import { JobComplete } from '../../model/job-complete';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { JobGroupService } from '../../service/job-group.service';
-import { finalize, switchMap, tap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { JobGroupStore } from '../../store/job-group.store';
 import { validationErrorValidator } from '../../service/form-validation';
 import ImageWithId from '../../model/image-with-id';
@@ -52,7 +51,6 @@ export class SetToDoneDialog {
   private readonly jobGroupService = inject(JobGroupService);
   private readonly jobGroupStore = inject(JobGroupStore);
   private readonly jobStore = inject(JobStore);
-  private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   readonly dialogTitle = computed(
     () =>
@@ -61,10 +59,10 @@ export class SetToDoneDialog {
 
   readonly parentGroup = new FormGroup({
     finishDateControl: new FormControl<string | undefined>(undefined, [
-      validationErrorValidator(this.jobStore.validationMessages, 'date'),
+      validationErrorValidator(this.jobStore, 'date'),
     ]),
     finalPriceControl: new FormControl<number | undefined>(undefined, [
-      validationErrorValidator(this.jobStore.validationMessages, 'price'),
+      validationErrorValidator(this.jobStore, 'price'),
     ]),
     noteControl: new FormControl(),
     pictureUploadControl: new FormControl<ImageWithId[]>([], {
@@ -73,17 +71,11 @@ export class SetToDoneDialog {
     }),
   });
 
-  updateControls() {
-    this.parentGroup.get('finishDateControl')?.updateValueAndValidity();
-    this.parentGroup.get('finalPriceControl')?.updateValueAndValidity();
-    this.parentGroup.get('pictureUploadControl')?.updateValueAndValidity();
-  }
-
   submit() {
-    this.jobStore.clearValidationErrors();
-    this.updateControls();
-
     if (!this.parentGroup.valid) {
+      this.parentGroup.markAllAsDirty();
+      this.parentGroup.markAllAsTouched();
+
       return;
     }
 
@@ -106,7 +98,6 @@ export class SetToDoneDialog {
             this.jobGroupStore.setActiveJobsLoading(true);
           }),
           switchMap(() => this.jobGroupService.getActiveJobs()),
-          finalize(() => this.updateControls()),
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe((value) => {
@@ -114,5 +105,10 @@ export class SetToDoneDialog {
           this.jobGroupStore.setActiveJobsLoading(false);
         });
     }
+  }
+
+  onDialogHidden() {
+    this.jobStore.clearValidationErrors();
+    this.parentGroup.reset();
   }
 }
