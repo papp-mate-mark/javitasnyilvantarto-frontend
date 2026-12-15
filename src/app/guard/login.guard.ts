@@ -2,14 +2,14 @@ import { CanActivateFn } from '@angular/router';
 import { inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { AuthenticationService } from '../service/authentication.service';
-import { selectDoesUserHaveActiveRefreshToken } from '../state/current-user.selector';
+import { hasActiveRefreshToken, selectCurrentUser } from '../state/current-user.selector';
 
 export const loginGuard: CanActivateFn = () => {
   const store = inject(Store);
   const authService = inject(AuthenticationService);
-  const hasActiveRefreshToken = store.selectSignal(selectDoesUserHaveActiveRefreshToken);
+  const currentUser = store.selectSignal(selectCurrentUser);
 
-  if (hasActiveRefreshToken()) {
+  if (hasActiveRefreshToken(currentUser())) {
     return true;
   }
 

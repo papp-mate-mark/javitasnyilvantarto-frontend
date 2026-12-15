@@ -1,13 +1,14 @@
-import { CanActivateFn } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { selectDoesUserHaveActiveRefreshToken } from '../state/current-user.selector';
+import { hasActiveRefreshToken, selectCurrentUser } from '../state/current-user.selector';
 import { inject } from '@angular/core';
 
 export const loggedOutGuard: CanActivateFn = () => {
   const store = inject(Store);
+  const router = inject(Router);
 
-  if (store.selectSignal(selectDoesUserHaveActiveRefreshToken)()) {
-    return false;
+  if (hasActiveRefreshToken(store.selectSignal(selectCurrentUser)())) {
+    return router.createUrlTree([]);
   }
 
   return true;
