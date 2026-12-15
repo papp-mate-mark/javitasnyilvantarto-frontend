@@ -36,7 +36,12 @@ export class ApiService {
     observable: Observable<T>,
     endpoint: string,
     fallback: ErrorMessage,
+    bypassErrorHandling = false,
   ): Observable<T> {
+    if (bypassErrorHandling) {
+      return observable;
+    }
+
     return observable.pipe(
       catchError((error: HttpErrorResponse) => {
         this.handleError(error, endpoint, fallback);
@@ -85,6 +90,7 @@ export class ApiService {
     body?: any,
     params?: HttpParams,
     headers?: HttpHeaders,
+    bypassErrorHandling?: boolean,
   ): Observable<T> {
     const combinedHeaders = this.makeCombinedHeaders(headers);
 
@@ -92,6 +98,7 @@ export class ApiService {
       this.httpClient.post<T>(this.BASE_URL + endpoint, body, { headers: combinedHeaders, params }),
       endpoint,
       errorMessage,
+      bypassErrorHandling,
     );
   }
 

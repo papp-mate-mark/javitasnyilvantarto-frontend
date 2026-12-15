@@ -1,52 +1,58 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { Store } from '@ngrx/store';
 import { requestInterceptor } from './reqest-interceptor-interceptor';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import LoginResponse from '../model/login-response';
 import TokenResponse from '../model/token-response';
 import { HttpHeader } from '../model/enums/http-header';
-import {
-  selectDoesUserHaveActiveRefreshToken,
-  selectHasAccessToken,
-  selectCurrentUser,
-} from '../state/current-user.selector';
 import CurrentUser from '../model/current-user';
 import { MessageService } from 'primeng/api';
 import { environment } from '../../environments/environment';
 import { CurrentUserApiActions } from '../state/current-user.actions';
+import { CURRENT_USER_STORAGE_KEY } from '../helper/current-user-storage';
+import { provideRouter } from '@angular/router';
 
 const TEST_URL = 'https://api.example.com/test';
 
-const getProviders = (initialNgRxStoreState: CurrentUser) => [
+const createStoreMock = (initialState: CurrentUser) =>
+  ({
+    selectSignal: () => () => initialState,
+    dispatch: jasmine.createSpy('dispatch'),
+  }) as unknown as Store;
+
+const getProviders = (store: Store) => [
   provideHttpClient(withInterceptors([requestInterceptor])),
   provideHttpClientTesting(),
+  provideRouter([{ path: 'login', children: [] }]),
   MessageService,
-  provideMockStore({
-    initialState: initialNgRxStoreState,
-    selectors: [
-      {
-        selector: selectHasAccessToken,
-        value: selectHasAccessToken.projector(initialNgRxStoreState),
-      },
-      {
-        selector: selectDoesUserHaveActiveRefreshToken,
-        value: selectDoesUserHaveActiveRefreshToken.projector(initialNgRxStoreState),
-      },
-      {
-        selector: selectCurrentUser,
-        value: selectCurrentUser.projector(initialNgRxStoreState),
-      },
-    ],
-  }),
+  { provide: Store, useValue: store },
 ];
 
 describe('reqestInterceptorInterceptor', () => {
   let apiService: HttpClient;
   let httpTesting: HttpTestingController;
+  const originalLocks = navigator.locks;
+
+  afterAll(() => {
+    Object.defineProperty(navigator, 'locks', { value: originalLocks, configurable: true });
+  });
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
+    // Cross-tab locking is covered by AuthenticationService's spec; disable it for fakeAsync.
+    Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true });
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+    localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
+    TestBed.resetTestingModule();
+  });
 
   describe('when access token is not expired', () => {
-    let store: MockStore;
+    let store: Store;
 
     const initialState = {
       accessToken: 'mockAccessToken',
@@ -56,15 +62,13 @@ describe('reqestInterceptorInterceptor', () => {
     } as CurrentUser;
 
     beforeEach(() => {
+      store = createStoreMock(initialState);
       TestBed.configureTestingModule({
-        providers: getProviders(initialState),
+        providers: getProviders(store),
       });
       httpTesting = TestBed.inject(HttpTestingController);
       apiService = TestBed.inject(HttpClient);
-      store = TestBed.inject(MockStore);
     });
-
-    afterEach(() => httpTesting.verify());
 
     it('should attach authorization header when token is not expired', () => {
       apiService.get(TEST_URL).subscribe();
@@ -73,17 +77,26 @@ describe('reqestInterceptorInterceptor', () => {
       expect(req.request.headers.get(HttpHeader.AUTHORIZATION)).toBe('Bearer mockAccessToken');
     });
 
-    it('should refresh if the token is valid but the server responds with 401', () => {
+    it('should refresh if the token is valid but the server responds with 401', fakeAsync(() => {
       let result: unknown;
       apiService.get(TEST_URL).subscribe((res) => (result = res));
 
       const firstReq = httpTesting.expectOne(TEST_URL);
       firstReq.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+      tick();
 
       const refreshReq = httpTesting.expectOne(environment.API_URL + environment.REFRESH_ENDPOINT);
       expect(refreshReq.request.method).toBe('POST');
       expect(refreshReq.request.body).toBe('mockRefreshToken');
       refreshReq.flush(new LoginResponse(new TokenResponse('newAccessToken', 'newRefreshToken')));
+      tick();
+
+      const ackReq = httpTesting.expectOne(environment.API_URL + environment.ACK_ENDPOINT);
+      expect(ackReq.request.method).toBe('POST');
+      expect(ackReq.request.body).toBe('newRefreshToken');
+      expect(ackReq.request.headers.has(HttpHeader.AUTHORIZATION)).toBeFalse();
+      ackReq.flush(null);
+      tick();
 
       const retriedReq = httpTesting.expectOne(TEST_URL);
       expect(retriedReq.request.headers.get(HttpHeader.AUTHORIZATION)).toBe(
@@ -93,21 +106,23 @@ describe('reqestInterceptorInterceptor', () => {
       retriedReq.flush({ ok: true });
 
       expect(result).toEqual({ ok: true });
-    });
-    it('should logout if refreshing fails', () => {
-      spyOn(store, 'dispatch');
+    }));
 
+    it('should logout if refreshing fails', fakeAsync(() => {
       apiService.get(TEST_URL).subscribe();
 
       const firstReq = httpTesting.expectOne(TEST_URL);
       firstReq.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+      tick();
 
       const refreshReq = httpTesting.expectOne(environment.API_URL + environment.REFRESH_ENDPOINT);
       refreshReq.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+      tick();
 
       expect(store.dispatch).toHaveBeenCalledWith(CurrentUserApiActions.unsetCurrentUser());
-    });
-    it('should not attach header for login and refresh endpoints', () => {
+    }));
+
+    it('should not attach header for login, refresh and ack endpoints', () => {
       apiService.post(environment.API_URL + environment.LOGIN_ENDPOINT, {}).subscribe();
       const loginReq = httpTesting.expectOne(environment.API_URL + environment.LOGIN_ENDPOINT);
       expect(loginReq.request.headers.has(HttpHeader.AUTHORIZATION)).toBeFalse();
@@ -115,9 +130,16 @@ describe('reqestInterceptorInterceptor', () => {
       apiService.post(environment.API_URL + environment.REFRESH_ENDPOINT, {}).subscribe();
       const authReq = httpTesting.expectOne(environment.API_URL + environment.REFRESH_ENDPOINT);
       expect(authReq.request.headers.has(HttpHeader.AUTHORIZATION)).toBeFalse();
+
+      apiService.post(environment.API_URL + environment.ACK_ENDPOINT, {}).subscribe();
+      const ackReq = httpTesting.expectOne(environment.API_URL + environment.ACK_ENDPOINT);
+      expect(ackReq.request.headers.has(HttpHeader.AUTHORIZATION)).toBeFalse();
     });
   });
+
   describe('when access token is expired', () => {
+    let store: Store;
+
     const initialState = {
       accessToken: 'mockAccessToken',
       accessTokenExpiration: Date.now() - 3600 * 1000,
@@ -126,15 +148,14 @@ describe('reqestInterceptorInterceptor', () => {
     } as CurrentUser;
 
     beforeEach(() => {
+      store = createStoreMock(initialState);
       TestBed.configureTestingModule({
-        providers: getProviders(initialState),
+        providers: getProviders(store),
       });
 
       httpTesting = TestBed.inject(HttpTestingController);
       apiService = TestBed.inject(HttpClient);
     });
-
-    afterEach(() => httpTesting.verify());
 
     it('should not attach header for login and refresh endpoints', () => {
       apiService.post(environment.API_URL + environment.LOGIN_ENDPOINT, {}).subscribe();
@@ -146,23 +167,31 @@ describe('reqestInterceptorInterceptor', () => {
       expect(authReq.request.headers.has(HttpHeader.AUTHORIZATION)).toBeFalse();
     });
 
-    it('should refresh when access token is expired but refresh isnt', () => {
+    it('should refresh when access token is expired but refresh isnt', fakeAsync(() => {
       let result: unknown;
       apiService.get(TEST_URL).subscribe((res) => (result = res));
+      tick();
 
       const refreshReq = httpTesting.expectOne(environment.API_URL + environment.REFRESH_ENDPOINT);
       expect(refreshReq.request.method).toBe('POST');
       expect(refreshReq.request.body).toBe('mockRefreshToken');
       refreshReq.flush(new LoginResponse(new TokenResponse('newAccessToken', 'newRefreshToken')));
+      tick();
+
+      const ackReq = httpTesting.expectOne(environment.API_URL + environment.ACK_ENDPOINT);
+      expect(ackReq.request.body).toBe('newRefreshToken');
+      ackReq.flush(null);
+      tick();
 
       const req = httpTesting.expectOne(TEST_URL);
       expect(req.request.headers.get(HttpHeader.AUTHORIZATION)).toBe('Bearer newAccessToken');
       req.flush({ ok: true });
       expect(result).toEqual({ ok: true });
-    });
+    }));
   });
-  describe('when all tokens are not expired', () => {
-    let store: MockStore;
+
+  describe('when all tokens are expired', () => {
+    let store: Store;
 
     const initialState = {
       accessToken: 'mockAccessToken',
@@ -172,21 +201,21 @@ describe('reqestInterceptorInterceptor', () => {
     } as CurrentUser;
 
     beforeEach(() => {
+      store = createStoreMock(initialState);
       TestBed.configureTestingModule({
-        providers: getProviders(initialState),
+        providers: getProviders(store),
       });
       httpTesting = TestBed.inject(HttpTestingController);
       apiService = TestBed.inject(HttpClient);
-      store = TestBed.inject(MockStore);
     });
 
-    afterEach(() => httpTesting.verify());
-
-    it('should logout if both tokens are expired', () => {
-      spyOn(store, 'dispatch');
+    it('should logout without a round-trip if both tokens are expired', fakeAsync(() => {
       apiService.get(TEST_URL).subscribe();
+      tick();
 
+      httpTesting.expectNone(TEST_URL);
+      httpTesting.expectNone(environment.API_URL + environment.REFRESH_ENDPOINT);
       expect(store.dispatch).toHaveBeenCalledWith(CurrentUserApiActions.unsetCurrentUser());
-    });
+    }));
   });
 });

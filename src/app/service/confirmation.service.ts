@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Confirmation, ConfirmationService, ConfirmEventType } from 'primeng/api';
+import { Confirmation, ConfirmationService } from 'primeng/api';
 
 @Injectable({ providedIn: 'root' })
 export class AppConfirmationService {
@@ -17,7 +17,7 @@ export class AppConfirmationService {
         severity: 'secondary',
       },
       accept,
-      reject: (type: ConfirmEventType) => type === ConfirmEventType.REJECT && reject?.(),
+      reject: () => reject?.(),
     });
   }
 

@@ -29,6 +29,9 @@ export const currentUserReducer = createReducer(
       refreshTokenExpiration: refreshTokenPayload.exp * 1000,
     } as CurrentUser;
   }),
+  on(CurrentUserApiActions.synchronizedCurrentUser, (_, { currentUser }) => {
+    return currentUser;
+  }),
   on(CurrentUserApiActions.unsetCurrentUser, () => {
     return {} as CurrentUser;
   }),
